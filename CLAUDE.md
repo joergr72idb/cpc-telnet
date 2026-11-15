@@ -33,3 +33,9 @@ CLAUDE.md: crt0 first, `--code-loc 0x4010`, `RUN"X"` resets the firmware, CPCSE_
 - 40/80 columns: `cols` (MODE 1/2, `make COLUMNS=`), asked after the port; a new mode clears the screen.
   80 columns at the BBS = caller type 1 (PC/Mac): 80-character lines, IAC WILL ECHO/SGA.
   Key for the columns answer in `make shot`: `...,Enter,r20,Digit8,Digit0,Enter,...` after the port.
+- **Typing lag (checked 2026-11-15, left as it is by the user's choice):** the BBS echoes after 75-200 ms (it polls
+  every 1/8 s, `POLL_TICKS` in blues-bbs/src/net.c; same for PC callers, measured live and on the test
+  instance); the client adds 10-120 ms from tap to send. Fast typing therefore echoes in bursts - not a bug.
+- Real-time tests without a window: `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy CPCSE_HOME=<own dir> cpcse
+  --roms ... --api=7001` (`dummy` exits at once), driven by `cpcse-ctl --port 7001 type|key|quit`. `key` goes
+  through a queue at ~160 ms per key - typing faster than that measures the queue, not the client.
