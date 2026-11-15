@@ -14,6 +14,7 @@ and main menu after a guest login.*
 - the common ANSI sequences: clear screen/line, cursor position and movement (colours are ignored)
 - telnet option negotiation: the server may echo and suppress go-ahead, everything else is refused
 - host name (via the M4's DNS) or IP address, and the port, are typed at the start
+- the session can be written to a text file on the M4's SD card or a disc (COPY or CLR)
 
 ## Use
 
@@ -28,8 +29,15 @@ RUN"TELNET"
 | DEL | sends backspace |
 | cursor keys | send ANSI `ESC [ A`-`D` |
 | ESC | hangs up |
+| COPY or CLR | starts/stops writing the session to a file (see below) |
 
 After the call: RETURN calls again, ESC quits.
+
+**Writing the session to a file:** press COPY (or CLR), type a file name or RETURN for
+`SESSION.TXT`. `[Capturing to ...]` confirms it; COPY/CLR again closes the file, and so does the end
+of the call. The file goes where AMSDOS writes - the current drive, i.e. the M4's SD card when the
+program was started from there (an existing file becomes `.BAK`). It holds the text as it appeared:
+one line per line from the server with CR LF, deleted characters removed, no control codes.
 
 **Berlin Blues BBS:** after "BITTE <RETURN> DRUECKEN" press RETURN, then **2** (= SCHNEIDER CPC).
 Guests press RETURN at "Username".
@@ -66,10 +74,16 @@ make shot KEYS='Enter,r20,Enter,r1500'   # headless, screenshot in build/shot.pn
 (`Enter`, `Digit2`, `KeyA`, `Backspace`, `Escape`, ...) and `r<N>` = wait N frames.
 The example above accepts host and port and shows what the server sends.
 
+In the emulator COPY is the left Alt key - but only with "Arrow keys as joystick" switched off (it
+is on by default, and then Alt, Ctrl and the cursor keys go to the joystick). CLR is the Delete
+(Entf) key and always works. Capture files land in the kit's `m4sd/` folder.
+
 ## Tested (2026-11-15, emulator only)
 
 CPCSyntaxError 0.16.0 on Ubuntu 26.04 against the Berlin Blues BBS test instance: login screen,
-guest login, menus, help texts, DEL, logoff (the client notices the hang-up). Telnet
+guest login, menus, help texts, DEL, logoff (the client notices the hang-up), writing the session
+to a file (default and own name, stopped by hand and by the hang-up, after `RUN"TELNET"` and after
+`LOAD` + `CALL &4000`). Telnet
 negotiation, ANSI sequences, tabs and line wrapping against a local test server. Not yet on a real
 CPC + M4.
 

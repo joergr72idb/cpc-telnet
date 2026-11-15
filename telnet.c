@@ -4,7 +4,9 @@
  * 40x25 text in MODE 1, plain ASCII, the common ANSI cursor/clear sequences, and telnet option
  * negotiation (the server may echo and suppress go-ahead, everything else is refused).
  *
- * Keys: RETURN sends CR LF, DEL sends BS, cursor keys send ANSI ESC [ A-D, ESC hangs up.
+ * Keys: RETURN sends CR LF, DEL sends BS, cursor keys send ANSI ESC [ A-D, ESC hangs up,
+ * COPY or CLR starts/stops writing the session to a text file (disc or M4 SD card, via the
+ * firmware). CLR too because emulators often put COPY on a PC key they use for the joystick.
  */
 #include <stdio.h>
 #include <string.h>
@@ -39,6 +41,10 @@
 #define K_DOWN  0xF1
 #define K_LEFT  0xF2
 #define K_RIGHT 0xF3
+#define K_COPY  0xE0
+#define K_CLR   0x10
+
+#define CAP_DEFAULT "SESSION.TXT"
 
 static char host[40] = SERVER_HOST;
 static unsigned int port = SERVER_PORT;
@@ -65,6 +71,27 @@ static unsigned char read_key(void) __naked
         jr      c, got
         xor     a
 got:    ld      l, a
+        ret
+    __endasm;
+}
+
+/* RUN"TELNET" resets the firmware, and the background ROMs (AMSDOS, the M4) are not set up again:
+   the CAS jumpblock is the cassette's then (&BC8C = RST 1, &CF) and a capture file would go to
+   tape. Then KL ROM WALK starts them; they get the memory from the end of the program (the
+   linker's s__HEAP) to &ABFF and take their workspace from the top, like after a reset into
+   BASIC. Not below &4000: the firmware reads there with the lower ROM switched in.
+   After LOAD + CALL from BASIC the jumpblock is AMSDOS's (RST 3, &DF) and nothing is done. */
+static void init_roms(void) __naked
+{
+    __asm
+        ld      a, (0xBC8C)
+        cp      #0xCF
+        ret     nz
+        push    ix
+        ld      de, #s__HEAP        ; lowest and highest address the ROMs may take
+        ld      hl, #0xABFF
+        call    0xBCCB              ; KL ROM WALK
+        pop     ix
         ret
     __endasm;
 }
@@ -170,12 +197,164 @@ static unsigned char parse_ip(const char *s)
     return *s != 0;
 }
 
+static unsigned char wrap;          /* a character went into column 40: wrap before the next one */
+
+/* ---- capture to a file -------------------------------------------------------------- */
+
+/* The session goes into an ASCII file through the firmware (CAS OUT OPEN/CHAR/CLOSE), so it lands
+   wherever AMSDOS writes: the M4's SD card, or a disc. As seen on screen: one line per server line
+   (CR LF), backspaced characters removed, no telnet or ANSI codes. */
+
+static unsigned char cas_buf[2048];     /* AMSDOS's 2K file buffer */
+static char cap_name[13] = CAP_DEFAULT;
+static unsigned char cap_name_len;
+static unsigned char capturing;
+static unsigned char cap_line[255];     /* the current line, written at its end */
+static unsigned char cap_len;
+static unsigned int cap_lines;
+
+/* 1 = ok. The firmware calls may change IX, which SDCC keeps its frame in. */
+static unsigned char cas_out_open(void) __naked
+{
+    __asm
+        push    ix
+        ld      hl, #_cap_name
+        ld      a, (_cap_name_len)
+        ld      b, a
+        ld      de, #_cas_buf
+        call    0xBC8C              ; CAS OUT OPEN: carry = ok
+        pop     ix
+        ld      a, #0
+        jr      nc, open_done
+        inc     a
+open_done:
+        ld      l, a
+        ret
+    __endasm;
+}
+
+static unsigned char cas_out_char(unsigned char c) __naked __z88dk_fastcall
+{
+    (void)c;
+    __asm
+        push    ix
+        ld      a, l
+        call    0xBC95              ; CAS OUT CHAR: carry = ok
+        pop     ix
+        ld      a, #0
+        jr      nc, char_done
+        inc     a
+char_done:
+        ld      l, a
+        ret
+    __endasm;
+}
+
+static unsigned char cas_out_close(void) __naked
+{
+    __asm
+        push    ix
+        call    0xBC8F              ; CAS OUT CLOSE: carry = ok
+        pop     ix
+        ld      a, #0
+        jr      nc, close_done
+        inc     a
+close_done:
+        ld      l, a
+        ret
+    __endasm;
+}
+
+/* own line on screen for local messages */
+static void local_line(void)
+{
+    wrap = 0;
+    if ((get_cursor() >> 8) != 1)
+        putchar('\n');
+}
+
+static void cap_flush(unsigned char newline)
+{
+    unsigned char i, ok = 1;
+
+    for (i = 0; i < cap_len && ok; ++i)
+        ok = cas_out_char(cap_line[i]);
+    if (newline && ok) {
+        ok = cas_out_char(13) && cas_out_char(10);
+        ++cap_lines;
+    }
+    cap_len = 0;
+    if (!ok) {
+        capturing = 0;
+        cas_out_close();
+        local_line();
+        printf("[Capture: write error - %s closed]\n", cap_name);
+    }
+}
+
+static void cap_char(unsigned char c)
+{
+    if (!capturing)
+        return;
+    if (c == 10) {
+        cap_flush(1);
+    } else if (c == 8) {
+        if (cap_len)
+            --cap_len;
+    } else if (c == 9) {
+        do
+            cap_char(' ');
+        while (cap_len & 7);
+    } else if (c >= 32 && c < 127) {
+        if (cap_len == sizeof cap_line)
+            cap_flush(0);
+        cap_line[cap_len++] = c;
+    }                               /* CR and the rest: not written */
+}
+
+static void cap_start(void)
+{
+    char s[13];
+    unsigned char i;
+
+    local_line();
+    printf("[Capture to file [%s]: ", cap_name);
+    read_line(s, sizeof s);
+    if (s[0]) {
+        for (i = 0; s[i]; ++i)
+            cap_name[i] = (s[i] >= 'a' && s[i] <= 'z') ? s[i] - 32 : s[i];
+        cap_name[i] = 0;
+    }
+    cap_name_len = strlen(cap_name);
+    cap_len = 0;
+    cap_lines = 0;
+    if (cas_out_open()) {
+        capturing = 1;
+        printf("[Capturing to %s - COPY/CLR stops]\n", cap_name);
+    } else {
+        printf("[Cannot open %s]\n", cap_name);
+    }
+}
+
+static void cap_stop(void)
+{
+    if (cap_len)
+        cap_flush(1);
+    if (!capturing)                 /* a write error closed it already */
+        return;
+    capturing = 0;
+    local_line();
+    if (cas_out_close())
+        printf("[Capture closed: %s, %u lines]\n", cap_name, cap_lines);
+    else
+        printf("[Capture: error closing %s]\n", cap_name);
+}
+
 /* ---- terminal ---------------------------------------------------------------------- */
 
 enum { S_TEXT, S_ESC, S_CSI, S_IAC, S_OPT, S_SB, S_SB_IAC };
 
 static unsigned char state = S_TEXT;
-static unsigned char wrap;          /* a character went into column 40: wrap before the next one */
 static unsigned char iac_cmd;
 static unsigned char par[4], npar;
 
@@ -242,6 +421,8 @@ static void csi(unsigned char final)
     case 'D': locate(col > n ? col - n : 1, row); break;
     case 'J':
         if (par[0] == 2) {          /* whole screen; the cursor stays where it is */
+            if (cap_len)
+                cap_flush(1);       /* the file keeps what was on screen */
             out(12);
             locate(col, row);
         } else if (par[0] == 1) {
@@ -277,6 +458,8 @@ static void show(unsigned char c)
     case S_TEXT:
         if (c != IAC && c != 27 && (c < 32 || c >= 127))
             wrap = 0;               /* any control code ends a pending wrap */
+        if (c != IAC && c != 27)
+            cap_char(c);
         if (c == IAC)
             state = S_IAC;
         else if (c == 27)
@@ -355,7 +538,7 @@ static void session(void)
     for (;;) {
         r = m4_recv(sock, buf, sizeof buf);
         if (r < 0)
-            return;
+            break;
         for (i = 0; i < r; ++i)
             show(buf[i]);
 
@@ -363,8 +546,13 @@ static void session(void)
         if (!k)
             continue;
         if (k == K_ESC)
-            return;
-        if (k == 13)
+            break;
+        if (k == K_COPY || k == K_CLR) {
+            if (capturing)
+                cap_stop();
+            else
+                cap_start();
+        } else if (k == 13)
             send(cr_lf, 2);
         else if (k == K_DEL)
             send(&bs, 1);
@@ -377,6 +565,8 @@ static void session(void)
             send(&k, 1);
         }
     }
+    if (capturing)
+        cap_stop();
 }
 
 /* ---- main -------------------------------------------------------------------------- */
@@ -427,6 +617,7 @@ int main(void)
 {
     unsigned char k;
 
+    init_roms();
     setup_screen();
     printf("CPC TELNET for the M4 board\n");
     printf("RETURN keeps the value in [ ].\n\n");

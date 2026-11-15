@@ -21,3 +21,12 @@ CLAUDE.md: crt0 first, `--code-loc 0x4010`, `RUN"X"` resets the firmware, CPCSE_
 - `KM DISARM BREAK` makes ESC a normal key (&FC); cursor keys are &F0-&F3, DEL &7F.
 - Emulator `--help` starts the emulator without CPCSE_HOME and writes ini files into the kit's
   `opt/cpcse` - don't, or delete them afterwards.
+- **Capture file:** firmware CAS OUT OPEN/CHAR/CLOSE with a 2K buffer. `RUN"TELNET"` resets the
+  firmware and leaves the background ROMs uninitialised: the CAS jumpblock is then the cassette's
+  (&BC8C = `CF`, RST 1; with AMSDOS it is `DF`, RST 3) and the file went to tape ("Press REC and
+  PLAY"). `init_roms()` runs KL ROM WALK (end of program .. &ABFF) only in that case - not after
+  LOAD + CALL, where BASIC has set them up already. Checked with `cpcse --dumpram`.
+- Headless `--keys` can't press COPY: AltLeft (COPY) goes to the joystick while joystick emulation
+  is on, which is the default and can't be switched off headless. Hence CLR (`Delete`) as second key.
+- The BBS test instance stops after the seconds given to `tools/emu.sh` (atari800 ends, FujiNet-PC
+  keeps listening on 6503) - a call then gets no answer and is hung up. Give it enough time.
