@@ -30,3 +30,6 @@ CLAUDE.md: crt0 first, `--code-loc 0x4010`, `RUN"X"` resets the firmware, CPCSE_
   is on, which is the default and can't be switched off headless. Hence CLR (`Delete`) as second key.
 - The BBS test instance stops after the seconds given to `tools/emu.sh` (atari800 ends, FujiNet-PC
   keeps listening on 6503) - a call then gets no answer and is hung up. Give it enough time.
+- 40/80 columns: `cols` (MODE 1/2, `make COLUMNS=`), asked after the port; a new mode clears the screen.
+  80 columns at the BBS = caller type 1 (PC/Mac): 80-character lines, IAC WILL ECHO/SGA.
+  Key for the columns answer in `make shot`: `...,Enter,r20,Digit8,Digit0,Enter,...` after the port.

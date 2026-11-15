@@ -7,10 +7,12 @@ mailbox on port 6502), but it talks to any telnet server.
 <img src="docs/images/cpc-login.png" width="49%" alt="CPC TELNET: the Berlin Blues BBS login screen on a Schneider CPC">
 <img src="docs/images/cpc-menu.png" width="49%" alt="CPC TELNET: the Berlin Blues BBS main menu after a guest login">
 
-*Calling the Berlin Blues BBS (its test instance) in the CPCSyntaxError emulator: login screen
-and main menu after a guest login.*
+<img src="docs/images/cpc-menu-80.png" width="49%" alt="CPC TELNET in 80 columns: the Berlin Blues BBS main menu, called as a PC">
 
-- 40 x 25 characters (MODE 1), plain ASCII
+*Calling the Berlin Blues BBS (its test instance) in the CPCSyntaxError emulator: login screen
+and main menu after a guest login in 40 columns, and the main menu in 80 columns (called as PC/Mac).*
+
+- 40 or 80 x 25 characters (MODE 1 or MODE 2, asked at the start), plain ASCII
 - the common ANSI sequences: clear screen/line, cursor position and movement (colours are ignored)
 - telnet option negotiation: the server may echo and suppress go-ahead, everything else is refused
 - host name (via the M4's DNS) or IP address, and the port, are typed at the start
@@ -24,7 +26,7 @@ RUN"TELNET"
 
 | | |
 |---|---|
-| Host, Port | RETURN keeps the value in `[ ]` (the default is compiled in, see below) |
+| Host, Port, Columns | RETURN keeps the value in `[ ]` (the defaults are compiled in, see below); Columns: 40 or 80 |
 | RETURN | sends CR LF |
 | DEL | sends backspace |
 | cursor keys | send ANSI `ESC [ A`-`D` |
@@ -39,7 +41,8 @@ of the call. The file goes where AMSDOS writes - the current drive, i.e. the M4'
 program was started from there (an existing file becomes `.BAK`). It holds the text as it appeared:
 one line per line from the server with CR LF, deleted characters removed, no control codes.
 
-**Berlin Blues BBS:** after "BITTE <RETURN> DRUECKEN" press RETURN, then **2** (= SCHNEIDER CPC).
+**Berlin Blues BBS:** after "BITTE <RETURN> DRUECKEN" press RETURN, then **2** (= SCHNEIDER CPC)
+in 40 columns, or **1** (= PC/MAC) in 80 columns - the BBS then sends 80-character lines.
 Guests press RETURN at "Username".
 
 ## Build
@@ -53,6 +56,7 @@ Another place: `make DEV=/path/to/kit`.
 make                          # TELNET.BIN + telnet.dsk, default server 127.0.0.1:6502
 make SERVER=192.168.1.10      # for a real CPC: the BBS computer's LAN address as default
 make SERVER=bbs.example.org PORT=23
+make COLUMNS=80               # 80 columns as the default answer
 ```
 
 `127.0.0.1` is only right in the emulator (it reaches the computer the emulator runs on). On a real
@@ -83,8 +87,9 @@ is on by default, and then Alt, Ctrl and the cursor keys go to the joystick). CL
 CPCSyntaxError 0.16.0 on Ubuntu 26.04 against the Berlin Blues BBS test instance: login screen,
 guest login, menus, help texts, DEL, logoff (the client notices the hang-up), writing the session
 to a file (default and own name, stopped by hand and by the hang-up, after `RUN"TELNET"` and after
-`LOAD` + `CALL &4000`). Telnet
-negotiation, ANSI sequences, tabs and line wrapping against a local test server. Not yet on a real
+`LOAD` + `CALL &4000`), 80 columns called as PC/Mac (with the BBS's telnet negotiation and echo).
+Telnet negotiation, ANSI sequences, tabs and line wrapping (40 and 80 columns, also on the last
+line) against a local test server. Not yet on a real
 CPC + M4.
 
 ## Licence

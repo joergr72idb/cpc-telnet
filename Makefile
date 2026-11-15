@@ -5,6 +5,7 @@
 #   make                          TELNET.BIN + telnet.dsk, default server 127.0.0.1:6502
 #   make SERVER=192.168.1.10      the default for a real CPC (the server's LAN address; any other
 #                                 host or port can be typed at the start)
+#   make COLUMNS=80               80 columns (MODE 2) as the default instead of 40 (also asked)
 #   make sd                       copy TELNET.BIN onto the kit's emulated M4 SD card
 #   make run                      the emulator in a window (then: RUN"TELNET")
 #   make shot KEYS='...'          headless run with typed keys, screenshot in build/shot.png
@@ -20,9 +21,11 @@ CPCSE   := $(DEV)/opt/cpcse
 
 SERVER  ?= 127.0.0.1
 PORT    ?= 6502
+COLUMNS ?= 40
 
 CFLAGS  := -mz80 --opt-code-size -I $(DEV)/lib/cpc -I $(DEV)/lib/m4 \
-           -DSERVER_HOST='"$(SERVER)"' -DSERVER_PORT=$(PORT)
+           -DSERVER_HOST='"$(SERVER)"' -DSERVER_PORT=$(PORT) \
+           -DSCREEN_COLS=$(COLUMNS)
 LDFLAGS := -mz80 --no-std-crt0 --code-loc 0x4010 --data-loc 0
 OBJ     := build
 
@@ -35,7 +38,7 @@ KEYS    ?= Enter,r20,Enter,r1500
 all: TELNET.BIN telnet.dsk
 
 # the default server is compiled in: when it changes, delete what depends on it
-SERVER_ID := $(SERVER) $(PORT)
+SERVER_ID := $(SERVER) $(PORT) $(COLUMNS)
 ifneq ($(shell cat $(OBJ)/server.txt 2>/dev/null),$(SERVER_ID))
 $(shell mkdir -p $(OBJ) && echo "$(SERVER_ID)" > $(OBJ)/server.txt && rm -f $(OBJ)/telnet.rel TELNET.BIN telnet.dsk)
 endif

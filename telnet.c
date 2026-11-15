@@ -1,7 +1,7 @@
 /* CPC TELNET - a telnet client for the Amstrad/Schneider CPC with the M4 board.
  *
  * Made for the Berlin Blues BBS (answer "2=SCHNEIDER CPC"), but talks to any telnet server:
- * 40x25 text in MODE 1, plain ASCII, the common ANSI cursor/clear sequences, and telnet option
+ * 40x25 text in MODE 1 or 80x25 in MODE 2 (asked at the start), plain ASCII, the common ANSI cursor/clear sequences, and telnet option
  * negotiation (the server may echo and suppress go-ahead, everything else is refused).
  *
  * Keys: RETURN sends CR LF, DEL sends BS, cursor keys send ANSI ESC [ A-D, ESC hangs up,
@@ -19,8 +19,9 @@
 #ifndef SERVER_PORT
 #define SERVER_PORT 6502
 #endif
-
-#define COLS    40
+#ifndef SCREEN_COLS
+#define SCREEN_COLS 40
+#endif
 #define ROWS    25
 
 /* telnet */
@@ -48,6 +49,7 @@
 
 static char host[40] = SERVER_HOST;
 static unsigned int port = SERVER_PORT;
+static unsigned char cols = SCREEN_COLS;    /* 40 = MODE 1, 80 = MODE 2 */
 static unsigned char ip[4];
 static unsigned char sock;
 static unsigned char buf[256];
@@ -96,15 +98,23 @@ static void init_roms(void) __naked
     __endasm;
 }
 
-static void setup_screen(void) __naked
+static void set_mode(unsigned char mode) __naked __z88dk_fastcall
 {
+    (void)mode;
     __asm
+        push    hl
         call    0xBB48              ; KM DISARM BREAK: ESC is a normal key (&FC)
-        ld      a, #1
-        call    0xBC0E              ; SCR SET MODE 1: 40 columns, clears the screen
+        pop     hl
+        ld      a, l
+        call    0xBC0E              ; SCR SET MODE: 1 = 40, 2 = 80 columns; clears the screen
         call    0xBB7B              ; TXT CUR ENABLE
         jp      0xBB81              ; TXT CUR ON
     __endasm;
+}
+
+static void setup_screen(void)
+{
+    set_mode(cols == 80 ? 2 : 1);
 }
 
 /* TXT GET CURSOR: column in the high byte, row in the low byte, both from 1 */
@@ -145,7 +155,7 @@ static void set_cursor(unsigned int colrow) __naked __z88dk_fastcall
 static void locate(unsigned char col, unsigned char row)
 {
     if (col < 1) col = 1;
-    if (col > COLS) col = COLS;
+    if (col > cols) col = cols;
     if (row < 1) row = 1;
     if (row > ROWS) row = ROWS;
     set_cursor((col << 8) | row);
@@ -197,7 +207,7 @@ static unsigned char parse_ip(const char *s)
     return *s != 0;
 }
 
-static unsigned char wrap;          /* a character went into column 40: wrap before the next one */
+static unsigned char wrap;          /* a character went into the last column: wrap before the next one */
 
 /* ---- capture to a file -------------------------------------------------------------- */
 
@@ -378,11 +388,11 @@ static void negotiate(unsigned char cmd, unsigned char opt)
     send(r, 3);
 }
 
-/* Printable character. After column 40 the cursor is outside the window, and the firmware moves
-   it to the next line as soon as it draws the cursor (after every output while it is on) - so CR LF
-   after a full line gave an empty line, and on the last line the screen scrolled at once.
-   Instead (like a VT100): column 40 is written with the cursor off, the cursor goes back to
-   column 40, and only the next printable character wraps. */
+/* Printable character. After the last column (40 or 80) the cursor is outside the window, and the
+   firmware moves it to the next line as soon as it draws the cursor (after every output while it
+   is on) - so CR LF after a full line gave an empty line, and on the last line the screen scrolled
+   at once. Instead (like a VT100): the last column is written with the cursor off, the cursor goes
+   back to that column, and only the next printable character wraps. */
 static void put(unsigned char c)
 {
     unsigned int cur;
@@ -393,7 +403,7 @@ static void put(unsigned char c)
         out(10);
     }
     cur = get_cursor();
-    if ((cur >> 8) != COLS) {
+    if ((cur >> 8) != cols) {
         out(c);
         return;
     }
@@ -589,6 +599,15 @@ static unsigned char ask_server(void)
             p = p * 10 + (s[i] - '0');
         if (p)
             port = p;
+    }
+    printf("Columns (40/80) [%u]: ", cols);
+    read_line(s, 3);
+    if (strcmp(s, "40") == 0 || strcmp(s, "80") == 0) {
+        p = s[0] == '8' ? 80 : 40;
+        if (p != cols) {
+            cols = p;
+            setup_screen();         /* the new mode clears the screen */
+        }
     }
 
     if (parse_ip(host) != 0) {
