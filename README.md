@@ -1,7 +1,7 @@
 # CPC TELNET
 
 A telnet client for the **Amstrad/Schneider CPC** with the **M4 board** (WiFi), written in C with
-SDCC. Made to call the [Berlin Blues BBS](https://github.com/joergr72idb/blues-bbs) (an Atari XL
+SDCC. Made to call the [Berlin Blues BBS](https://github.com/joergr72idb/atari-fujinet-berlin-blues-bbs) (an Atari XL
 mailbox on port 6502), but it talks to any telnet server.
 
 <img src="docs/images/cpc-login.png" width="49%" alt="CPC TELNET: the Berlin Blues BBS login screen on a Schneider CPC">
