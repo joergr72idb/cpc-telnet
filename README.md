@@ -4,6 +4,12 @@ A telnet client for the **Amstrad/Schneider CPC** with the **M4 board** (WiFi), 
 SDCC. Made to call the [Berlin Blues BBS](https://github.com/joergr72idb/blues-bbs) (an Atari XL
 mailbox on port 6502), but it talks to any telnet server.
 
+<img src="docs/images/cpc-login.png" width="49%" alt="CPC TELNET: the Berlin Blues BBS login screen on a Schneider CPC">
+<img src="docs/images/cpc-menu.png" width="49%" alt="CPC TELNET: the Berlin Blues BBS main menu after a guest login">
+
+*Calling the Berlin Blues BBS (its test instance) in the CPCSyntaxError emulator: login screen
+and main menu after a guest login.*
+
 - 40 x 25 characters (MODE 1), plain ASCII
 - the common ANSI sequences: clear screen/line, cursor position and movement (colours are ignored)
 - telnet option negotiation: the server may echo and suppress go-ahead, everything else is refused
