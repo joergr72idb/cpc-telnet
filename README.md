@@ -1,0 +1,72 @@
+# CPC TELNET
+
+A telnet client for the **Amstrad/Schneider CPC** with the **M4 board** (WiFi), written in C with
+SDCC. Made to call the [Berlin Blues BBS](https://github.com/joergr72idb/blues-bbs) (an Atari XL
+mailbox on port 6502), but it talks to any telnet server.
+
+- 40 x 25 characters (MODE 1), plain ASCII
+- the common ANSI sequences: clear screen/line, cursor position and movement (colours are ignored)
+- telnet option negotiation: the server may echo and suppress go-ahead, everything else is refused
+- host name (via the M4's DNS) or IP address, and the port, are typed at the start
+
+## Use
+
+```
+RUN"TELNET"
+```
+
+| | |
+|---|---|
+| Host, Port | RETURN keeps the value in `[ ]` (the default is compiled in, see below) |
+| RETURN | sends CR LF |
+| DEL | sends backspace |
+| cursor keys | send ANSI `ESC [ A`-`D` |
+| ESC | hangs up |
+
+After the call: RETURN calls again, ESC quits.
+
+**Berlin Blues BBS:** after "BITTE <RETURN> DRUECKEN" press RETURN, then **2** (= SCHNEIDER CPC).
+Guests press RETURN at "Username".
+
+## Build
+
+Needs the CPC development kit
+([development-kit-cpc-and-m4](https://github.com/joergr72idb/development-kit-cpc-and-m4)) next to
+this folder, with its setup script run (`tools/setup-macos.sh` or `tools/setup-linux.sh`).
+Another place: `make DEV=/path/to/kit`.
+
+```sh
+make                          # TELNET.BIN + telnet.dsk, default server 127.0.0.1:6502
+make SERVER=192.168.1.10      # for a real CPC: the BBS computer's LAN address as default
+make SERVER=bbs.example.org PORT=23
+```
+
+`127.0.0.1` is only right in the emulator (it reaches the computer the emulator runs on). On a real
+CPC type the BBS computer's address at the start, or build it in with `SERVER=`.
+
+**Real CPC:** copy `TELNET.BIN` onto the M4's SD card (or the web interface of the M4), or write
+`telnet.dsk` to a disc. Then `RUN"TELNET"`.
+
+## Emulator
+
+The kit's CPCSyntaxError emulates the M4, including the network (through the computer it runs on).
+
+```sh
+make run                      # window; then RUN"TELNET"
+make shot KEYS='Enter,r20,Enter,r1500'   # headless, screenshot in build/shot.png
+```
+
+`make shot` types `RUN"TELNET"`, waits `FRAMES` (300) frames, then taps `KEYS`: key names
+(`Enter`, `Digit2`, `KeyA`, `Backspace`, `Escape`, ...) and `r<N>` = wait N frames.
+The example above accepts host and port and shows what the server sends.
+
+## Tested (2026-11-15, emulator only)
+
+CPCSyntaxError 0.16.0 on Ubuntu 26.04 against the Berlin Blues BBS test instance: login screen,
+guest login, menus, help texts, DEL, logoff (the client notices the hang-up). Telnet
+negotiation, ANSI sequences, tabs and line wrapping against a local test server. Not yet on a real
+CPC + M4.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
