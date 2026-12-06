@@ -12,6 +12,12 @@ mailbox on port 6502), but it talks to any telnet server.
 *Calling the Berlin Blues BBS (its test instance) in the CPCSyntaxError emulator: login screen
 and main menu after a guest login in 40 columns, and the main menu in 80 columns (called as PC/Mac).*
 
+**On real hardware** (2026-12-06): a Schneider CPC 6128 with an M4 board (firmware 2.0.8), calling
+the BBS's test instance in the LAN - connected, then the login screen:
+
+<img src="docs/images/cpc6128-real-connect.jpg" width="49%" alt="CPC TELNET on a real Schneider CPC 6128: connected to the Berlin Blues BBS">
+<img src="docs/images/cpc6128-real-login.jpg" width="49%" alt="CPC TELNET on a real Schneider CPC 6128: the Berlin Blues BBS login screen">
+
 - 40 or 80 x 25 characters (MODE 1 or MODE 2, asked at the start), plain ASCII
 - the common ANSI sequences: clear screen/line, cursor position and movement (colours are ignored)
 - telnet option negotiation: the server may echo and suppress go-ahead, everything else is refused
@@ -89,8 +95,11 @@ guest login, menus, help texts, DEL, logoff (the client notices the hang-up), wr
 to a file (default and own name, stopped by hand and by the hang-up, after `RUN"TELNET"` and after
 `LOAD` + `CALL &4000`), 80 columns called as PC/Mac (with the BBS's telnet negotiation and echo).
 Telnet negotiation, ANSI sequences, tabs and line wrapping (40 and 80 columns, also on the last
-line) against a local test server. Not yet on a real
-CPC + M4.
+line) against a local test server.
+
+**Real hardware (2026-12-06):** a Schneider CPC 6128 with an M4 board (firmware 2.0.8) against the
+BBS's test instance in the LAN, 40 columns: connect and login screen. It needs the development kit
+from 8c12d10 on: older kits counted the real M4's answer to the connect command as a failure.
 
 ## Licence
 
