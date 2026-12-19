@@ -1,5 +1,10 @@
 # CPC TELNET
 
+> **Made with AI:** most of this project was built together with Claude, Anthropic's AI assistant:
+> much of the code, the documentation and the texts. The idea, the testing and the decisions about
+> what goes in are mine. If you'd rather not spend your time on AI-assisted work, that's completely
+> fine - thanks for stopping by!
+
 A telnet client for the **Amstrad/Schneider CPC** with the **M4 board** (WiFi), written in C with
 SDCC. Made to call the [Berlin Blues BBS](https://github.com/joergr72idb/atari-fujinet-berlin-blues-bbs) (an Atari XL
 mailbox on port 6502), but it talks to any telnet server.
