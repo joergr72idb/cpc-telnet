@@ -76,6 +76,19 @@ CPC type the BBS computer's address at the start, or build it in with `SERVER=`.
 **Real CPC:** copy `TELNET.BIN` onto the M4's SD card (or the web interface of the M4), or write
 `telnet.dsk` to a disc. Then `RUN"TELNET"`.
 
+**Special edition** (`make special`: `TELNETSE.BIN` + `telnetse.dsk`, then `RUN"TELNETSE"`): the
+same client with a screen at the start that shows what is on the CPC - the memory the background
+ROMs took (from the bottom and from the top), the ROMs 0-15 with their names and versions, and the
+M4 firmware - and, after each call, how much of the 1K stack was used. For finding out why the
+client misbehaves on one CPC and not on another: a photo of that screen says a lot.
+
+**Fixed in 1.1 (2026-12-22):** started with `RUN"TELNET"`, version 1.0 let the background ROMs take
+memory where its own stack was. A ROM that takes its workspace from the bottom of the free memory
+(most take it from the top, like AMSDOS and the M4) then overwrote the stack: the connection
+broke, the screen showed garbage, sometimes the CPC reset. Seen on a CPC 6128 with other ROMs;
+reproduced in the emulator with a test ROM that takes 1280 bytes from the bottom (1.0 resets at
+once, 1.1 calls normally).
+
 ## Emulator
 
 The kit's CPCSyntaxError emulates the M4, including the network (through the computer it runs on).

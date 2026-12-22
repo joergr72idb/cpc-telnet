@@ -26,6 +26,14 @@ CLAUDE.md: crt0 first, `--code-loc 0x4010`, `RUN"X"` resets the firmware, CPCSE_
   (&BC8C = `CF`, RST 1; with AMSDOS it is `DF`, RST 3) and the file went to tape ("Press REC and
   PLAY"). `init_roms()` runs KL ROM WALK (end of program .. &ABFF) only in that case - not after
   LOAD + CALL, where BASIC has set them up already. Checked with `cpcse --dumpram`.
+  **The end of the program is the end of the stack** (`s__STACK + l__STACK`, crt0's last area),
+  not `s__HEAP` (= the start of the stack): ROMs may take memory from the bottom too (firmware
+  manual p.35, &BCCB). 1.0 had `s__HEAP`; a bottom-claiming ROM wrecked the stack (crash/reset on
+  a friend's CPC 6128, 2026-12-22). Test: a 16K background ROM whose init takes &500 bytes from
+  DE and fills them, in the emulator with `cpcse --xrom 10=/path/BOTTOM.ROM` (slot=file).
+- **Special edition** (`make special`, `-DSPECIAL`, `TELNETSE.BIN`): ROM list, memory the ROMs
+  took, M4 firmware at the start; stack painted with &A5, use shown after each call (195 of
+  1024 bytes for a short BBS call).
 - Headless `--keys` can't press COPY: AltLeft (COPY) goes to the joystick while joystick emulation
   is on, which is the default and can't be switched off headless. Hence CLR (`Delete`) as second key.
 - The BBS test instance stops after the seconds given to `tools/emu.sh` (atari800 ends, FujiNet-PC

@@ -6,6 +6,9 @@
 #   make SERVER=192.168.1.10      the default for a real CPC (the server's LAN address; any other
 #                                 host or port can be typed at the start)
 #   make COLUMNS=80               80 columns (MODE 2) as the default instead of 40 (also asked)
+#   make special                  TELNETSE.BIN + telnetse.dsk: the special edition - at the start
+#                                 a screen with the memory the ROMs took, the ROMs 0-15 and the
+#                                 M4 firmware; after a call how much stack was used
 #   make sd                       copy TELNET.BIN onto the kit's emulated M4 SD card
 #   make run                      the emulator in a window (then: RUN"TELNET")
 #   make shot KEYS='...'          headless run with typed keys, screenshot in build/shot.png
@@ -33,14 +36,14 @@ OBJ     := build
 FRAMES  ?= 300
 KEYS    ?= Enter,r20,Enter,r1500
 
-.PHONY: all sd run shot clean
+.PHONY: all special sd run shot clean
 
 all: TELNET.BIN telnet.dsk
 
 # the default server is compiled in: when it changes, delete what depends on it
 SERVER_ID := $(SERVER) $(PORT) $(COLUMNS)
 ifneq ($(shell cat $(OBJ)/server.txt 2>/dev/null),$(SERVER_ID))
-$(shell mkdir -p $(OBJ) && echo "$(SERVER_ID)" > $(OBJ)/server.txt && rm -f $(OBJ)/telnet.rel TELNET.BIN telnet.dsk)
+$(shell mkdir -p $(OBJ) && echo "$(SERVER_ID)" > $(OBJ)/server.txt && rm -f $(OBJ)/telnet.rel TELNET.BIN telnet.dsk $(OBJ)/se/telnet.rel TELNETSE.BIN telnetse.dsk)
 endif
 
 $(OBJ)/crt0.rel: $(DEV)/lib/cpc/crt0.s | $(OBJ)
@@ -65,6 +68,22 @@ telnet.dsk: TELNET.BIN
 	$(IDSK) $@ -n > /dev/null
 	$(IDSK) $@ -i TELNET.BIN > /dev/null
 
+# the special edition: the same source with SPECIAL defined
+special: TELNETSE.BIN telnetse.dsk
+
+$(OBJ)/se/telnet.rel: telnet.c $(OBJ)/server.txt
+	mkdir -p $(OBJ)/se
+	$(SDCC) $(CFLAGS) -DSPECIAL -c -o $@ $<
+
+TELNETSE.BIN: $(OBJ)/crt0.rel $(OBJ)/se/telnet.rel $(OBJ)/cpc.rel $(OBJ)/m4.rel
+	$(SDCC) $(LDFLAGS) -o $(OBJ)/se/telnetse.ihx $^
+	python3 -I $(DEV)/tools/cpcbin.py $(OBJ)/se/telnetse.ihx $@
+
+telnetse.dsk: TELNETSE.BIN
+	rm -f $@
+	$(IDSK) $@ -n > /dev/null
+	$(IDSK) $@ -i TELNETSE.BIN > /dev/null
+
 sd: TELNET.BIN
 	mkdir -p $(DEV)/m4sd
 	cp TELNET.BIN $(DEV)/m4sd/
@@ -86,4 +105,4 @@ $(OBJ):
 	mkdir -p $@
 
 clean:
-	rm -rf $(OBJ) TELNET.BIN telnet.dsk
+	rm -rf $(OBJ) TELNET.BIN telnet.dsk TELNETSE.BIN telnetse.dsk

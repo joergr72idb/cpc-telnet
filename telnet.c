@@ -54,6 +54,12 @@ static unsigned char ip[4];
 static unsigned char sock;
 static unsigned char buf[256];
 
+/* memory layout, filled in by init_roms() */
+static unsigned int stack_lo, stack_hi;     /* the program's stack: stack_lo .. stack_hi - 1 */
+static unsigned char run_start;             /* 1 = RUN"TELNET": the ROMs were set up here */
+static unsigned int rom_lo0;                /* what the ROMs were offered: rom_lo0 .. &ABFF */
+static unsigned int rom_lo, rom_hi;         /* what was left after they took their memory */
+
 /* ---- firmware ---------------------------------------------------------------------- */
 
 static void out(unsigned char c) __naked __z88dk_fastcall
@@ -79,24 +85,149 @@ got:    ld      l, a
 
 /* RUN"TELNET" resets the firmware, and the background ROMs (AMSDOS, the M4) are not set up again:
    the CAS jumpblock is the cassette's then (&BC8C = RST 1, &CF) and a capture file would go to
-   tape. Then KL ROM WALK starts them; they get the memory from the end of the program (the
-   linker's s__HEAP) to &ABFF and take their workspace from the top, like after a reset into
-   BASIC. Not below &4000: the firmware reads there with the lower ROM switched in.
+   tape. Then KL ROM WALK starts them; they get the memory from the end of the program to &ABFF,
+   like after a reset into BASIC. Not below &4000: the firmware reads there with the lower ROM
+   switched in. The end of the program is the end of its stack (crt0's _STACK area, the last
+   one): a ROM may take its workspace from the bottom as well as from the top (firmware manual,
+   &BCCB KL ROM WALK: "may reserve memory by adjusting DE and HL"). Version 1.0 offered the
+   memory from the start of the stack (s__HEAP): a ROM that takes memory from the bottom then
+   overwrote the stack - broken connections, a garbled screen, resets (seen on a CPC 6128 with
+   other ROMs than ours, 2026-12-22).
    After LOAD + CALL from BASIC the jumpblock is AMSDOS's (RST 3, &DF) and nothing is done. */
 static void init_roms(void) __naked
 {
     __asm
+        ld      hl, #s__STACK
+        ld      (_stack_lo), hl
+        ld      de, #l__STACK
+        add     hl, de
+        ld      (_stack_hi), hl     ; the first byte after the stack = the end of the program
         ld      a, (0xBC8C)
         cp      #0xCF
         ret     nz
+        ld      a, #1
+        ld      (_run_start), a
         push    ix
-        ld      de, #s__HEAP        ; lowest and highest address the ROMs may take
-        ld      hl, #0xABFF
+        ex      de, hl              ; DE: the lowest address the ROMs may take
+        ld      (_rom_lo0), de
+        ld      hl, #0xABFF         ; HL: the highest
         call    0xBCCB              ; KL ROM WALK
+        ld      (_rom_lo), de
+        ld      (_rom_hi), hl
         pop     ix
         ret
     __endasm;
 }
+
+#ifdef SPECIAL
+/* ---- special edition: what is on this CPC ------------------------------------------ */
+
+static unsigned char sel_b, sel_c;
+
+static void rom_select(unsigned char rom) __naked __z88dk_fastcall
+{
+    (void)rom;
+    __asm
+        ld      c, l
+        call    0xB90F              ; KL ROM SELECT: upper ROM c at &C000
+        ld      a, b
+        ld      (_sel_b), a
+        ld      a, c
+        ld      (_sel_c), a
+        ret
+    __endasm;
+}
+
+static void rom_restore(void) __naked
+{
+    __asm
+        ld      a, (_sel_b)
+        ld      b, a
+        ld      a, (_sel_c)
+        ld      c, a
+        jp      0xB90C              ; KL ROM RESTORE
+    __endasm;
+}
+
+/* the upper ROMs 0-15: type (&C000), version (&C001-&C003), first name in the name table */
+static void list_roms(void)
+{
+    static const char *const kind[3] = { "fg ", "bg ", "ext" };
+    char name[13];
+    unsigned char r, t, mark, ver, mod, i, c;
+    const unsigned char *n;
+
+    printf("ROM type name         version\n");
+    for (r = 0; r < 16; ++r) {
+        rom_select(r);
+        t = *(volatile unsigned char *)0xC000;
+        mark = *(volatile unsigned char *)0xC001;
+        ver = *(volatile unsigned char *)0xC002;
+        mod = *(volatile unsigned char *)0xC003;
+        n = (const unsigned char *)(*(volatile unsigned char *)0xC004
+                                    | (*(volatile unsigned char *)0xC005 << 8));
+        name[0] = 0;
+        if (t <= 2 && n >= (const unsigned char *)0xC000) {
+            for (i = 0; i < 12; ++i) {
+                c = n[i];
+                name[i] = c & 0x7F;
+                if (c & 0x80 || !c) {
+                    if (!c)
+                        name[i] = 0;
+                    ++i;
+                    break;
+                }
+            }
+            name[i] = 0;
+        }
+        rom_restore();
+        /* a slot without a ROM shows BASIC (type &80) or nothing (&FF) */
+        if (r == 0 || t <= 2)
+            printf("%2u  %s  %-12s %u.%u.%u\n", r, t <= 2 ? kind[t] : "   ",
+                   t <= 2 ? name : (t == 0x80 ? "BASIC" : "?"), mark, ver, mod);
+    }
+}
+
+/* the part of the stack below the caller is filled with &A5; stack_used() counts what is gone */
+static void paint_stack(void)
+{
+    unsigned char here;
+    unsigned char *p = (unsigned char *)stack_lo + 2;   /* crt0_sp comes first */
+
+    while (p < &here - 64)
+        *p++ = 0xA5;
+}
+
+static unsigned int stack_used(void)
+{
+    const unsigned char *p = (const unsigned char *)stack_lo + 2;
+
+    while (p < (const unsigned char *)stack_hi && *p == 0xA5)
+        ++p;
+    return stack_hi - (unsigned int)p;
+}
+
+static void diagnostics(void)
+{
+    char v[40];
+
+    printf("Program &4000-&%04X, stack &%04X-&%04X\n", stack_lo - 1, stack_lo, stack_hi - 1);
+    if (run_start) {
+        printf("Started with RUN: ROMs set up here.\n");
+        printf("Offered to the ROMs: &%04X-&ABFF\n", rom_lo0);
+        printf("Left after them:     &%04X-&%04X\n", rom_lo, rom_hi);
+        printf("Taken from the bottom: %u bytes\n", rom_lo - rom_lo0);
+        printf("Taken from the top:    %u bytes\n", 0xABFF - rom_hi);
+        if (rom_lo != rom_lo0)
+            printf("A ROM took memory from the bottom:\nin TELNET 1.0 that was the stack!\n");
+    } else
+        printf("Started with CALL: BASIC had set up\nthe ROMs.\n");
+    printf("\n");
+    list_roms();
+    m4_version(v, sizeof v);
+    printf("\nM4 firmware: %s\n", v);
+}
+#endif
 
 static void set_mode(unsigned char mode) __naked __z88dk_fastcall
 {
@@ -637,21 +768,40 @@ int main(void)
     unsigned char k;
 
     init_roms();
+#ifdef SPECIAL
+    paint_stack();
+#endif
     setup_screen();
+#ifdef SPECIAL
+    printf("CPC TELNET 1.1 - special edition\n\n");
+#else
     printf("CPC TELNET for the M4 board\n");
     printf("RETURN keeps the value in [ ].\n\n");
+#endif
     if (m4_init() != 0) {
         printf("No M4 board found.\n\nPress a key.");
         cpc_getkey();
         return 0;
     }
+#ifdef SPECIAL
+    diagnostics();
+    printf("\nPhoto of this screen, please - then\npress a key.");
+    cpc_getkey();
+    setup_screen();
+    printf("CPC TELNET 1.1 - special edition\n");
+    printf("RETURN keeps the value in [ ].\n\n");
+#endif
 
     for (;;) {
         if (ask_server() != 0)
             continue;
         session();
         m4_close(sock);
-        printf("\n\nConnection closed.\nRETURN: call again, ESC: quit ");
+        printf("\n\nConnection closed.\n");
+#ifdef SPECIAL
+        printf("Stack used: %u of %u bytes\n", stack_used(), stack_hi - stack_lo - 2);
+#endif
+        printf("RETURN: call again, ESC: quit ");
         do
             k = cpc_getkey();
         while (k != 13 && k != K_ESC);
